@@ -19,6 +19,38 @@ except Exception:
 if os.path.exists(target_path):
   os.chdir(target_path)
 
+def glitter_intro(duration=1.6):
+  sparks = ["✦", "✧", "✶", "✷", "✺", "·", " "]
+  colors = [
+      "\033[96m",  # helles Cyan
+      "\033[95m",  # helles Magenta
+      "\033[93m",  # helles Gelb
+      "\033[94m",  # helles Blau
+      "\033[92m",  # helles Grün
+  ]
+  reset = "\033[0m"
+  width = 41
+  end_time = time.time() + duration
+
+  while time.time() < end_time:
+    # Laufendes Glitzern + farbige Funken über die Bannerbreite
+    pos = int((time.time() * 25) % width)
+    chars = []
+    for i in range(width):
+      if i == pos:
+        chars.append(f"\033[97m✦{reset}")
+      elif random.random() < 0.28:
+        chars.append(f"{random.choice(colors)}{random.choice(sparks)}{reset}")
+      else:
+        chars.append(" ")
+    sys.stdout.write("\r" + "".join(chars))
+    sys.stdout.flush()
+    time.sleep(0.07)
+
+  sys.stdout.write("\r" + " " * (width + 10) + "\r")
+  sys.stdout.flush()
+
+
 print("=========================================")
 print("  LOKALER KI-AGENT (NATIV)")
 print(f"  Arbeitsverzeichnis: {os.getcwd()}")
