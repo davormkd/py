@@ -1,3 +1,64 @@
+cat << 'EOF' > /mnt/c/tmp/bohr_quader.py
+import math, os, struct
+
+W, D, H = 100.0, 60.0, 40.0
+CX, CY = W / 2.0, D / 2.0
+R = 10.0
+N = 36
+
+def norm(a, b, c):
+    ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+    vx, vy, vz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
+    nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+    ln = math.sqrt(nx*nx + ny*ny + nz*nz)
+    return (nx/ln, ny/ln, nz/ln) if ln > 0 else (0.0, 0.0, 0.0)
+
+def quad(p0, p1, p2, p3):
+    return [(p0, p1, p2), (p0, p2, p3)]
+
+def ring_point(angle, z):
+    dx, dy = math.cos(angle), math.sin(angle)
+    tx = (W - CX) / dx if dx > 1e-9 else (-CX / dx if dx < -1e-9 else 1e9)
+    ty = (D - CY) / dy if dy > 1e-9 else (-CY / dy if dy < -1e-9 else 1e9)
+    t = min(tx, ty)
+    return (CX + dx * t, CY + dy * t, z)
+
+tris = []
+angles = [2.0 * math.pi * i / N for i in range(N)]
+
+for i in range(N):
+    a0, a1 = angles[i], angles[(i + 1) % N]
+    ib0, ib1 = (CX + R*math.cos(a0), CY + R*math.sin(a0), 0.0), (CX + R*math.cos(a1), CY + R*math.sin(a1), 0.0)
+    it0, it1 = (CX + R*math.cos(a0), CY + R*math.sin(a0), H),   (CX + R*math.cos(a1), CY + R*math.sin(a1), H)
+    ob0, ob1 = ring_point(a0, 0.0), ring_point(a1, 0.0)
+    ot0, ot1 = ring_point(a0, H),   ring_point(a1, H)
+
+    tris += quad(ib0, it0, it1, ib1)
+    tris += quad(ib0, ib1, ob1, ob0)
+    tris += quad(it0, ot0, ot1, it1)
+
+corners_b = [(0.0, 0.0, 0.0), (W, 0.0, 0.0), (W, D, 0.0), (0.0, D, 0.0)]
+corners_t = [(0.0, 0.0, H),   (W, 0.0, H),   (W, D, H),   (0.0, D, H)]
+for i in range(4):
+    j = (i + 1) % 4
+    tris += quad(corners_b[i], corners_t[i], corners_t[j], corners_b[j])
+
+out_path = "/mnt/c/tmp/bohr_quader.stl"
+header = b"Binary STL bohr_quader 100x60x40 D20".ljust(80, b"\x00")
+with open(out_path, "wb") as f:
+    f.write(header)
+    f.write(struct.pack("<I", len(tris)))
+    for p0, p1, p2 in tris:
+        nx, ny, nz = norm(p0, p1, p2)
+        f.write(struct.pack("<12fH", nx, ny, nz, *p0, *p1, *p2, 0))
+
+print(f"OK: {len(tris)} Dreiecke, Groesse={os.path.getsize(out_path)} Bytes")
+EOF
+python3 /mnt/c/tmp/bohr_quader.py
+
+
+
+
 Ueberarbeite /mnt/c/tmp/bohr_quader.py vollstaendig und fuehre es aus:
 Erzeuge eine binaere STL /mnt/c/tmp/bohr_quader.stl (exakt 80-Byte-Header, uint32 Dreieckszahl, 50 Bytes/Dreieck) fuer einen Quader von x in [0, 100], y in [0, 60], z in [0, 40] mm mit einer zentrischen Durchgangsbohrung in Z-Richtung bei (x=50, y=30) mit Durchmesser 20 mm (Radius 10 mm, z. B. 36 Segmente).
 Wichtig fuer saubere Manifold-Geometrie:
