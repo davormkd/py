@@ -1,3 +1,8 @@
+Gib genau einen JSON- oder bash-Block aus, der zuerst mit cat << 'EOF' > /mnt/c/tmp/bohr_quader.py das Skript schreibt (100x60x40 mm Quader mit zentrischer Durchgangsbohrung D=20 mm in Z-Richtung, binaere STL mit 80-Byte-Header) und danach python3 /mnt/c/tmp/bohr_quader.py && ls -lh /mnt/c/tmp/bohr_quader* ausfuehrt.
+
+
+
+
 cp /home/gms24_ki/agent.py /home/gms24_ki/agent.py.bak.v3.$(date +%F_%H%M%S)
 python3 - << 'EOF'
 from pathlib import Path
