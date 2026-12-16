@@ -1,3 +1,43 @@
+python3 - << 'EOF'
+from pathlib import Path
+
+p = Path("/home/gms24_ki/agent.py")
+src = p.read_text(encoding="utf-8")
+
+# 1. system_cad.md laden, falls vorhanden, sonst Fallback auf vorhandenen system_prompt
+loader = '''sys_cad_path = "/mnt/c/tmp/system_cad.md"
+if os.path.exists(sys_cad_path):
+    with open(sys_cad_path, "r", encoding="utf-8") as _f:
+        system_prompt = _f.read().strip()
+'''
+
+if "sys_cad_path" not in src and 'history = [{"role": "system", "content": system_prompt}]' in src:
+    src = src.replace(
+        'history = [{"role": "system", "content": system_prompt}]',
+        loader + '\nhistory = [{"role": "system", "content": system_prompt}]',
+        1,
+    )
+
+# 2. options (num_ctx, temperature) in payload ergänzen
+old_payload = 'payload = {"model": selected_model, "messages": history, "stream": True}'
+new_payload = (
+    'payload = {\n'
+    '        "model": selected_model,\n'
+    '        "messages": history,\n'
+    '        "stream": True,\n'
+    '        "options": {"num_ctx": 8192, "temperature": 0.2},\n'
+    '    }'
+)
+if old_payload in src and '"num_ctx"' not in src:
+    src = src.replace(old_payload, new_payload, 1)
+
+p.write_text(src, encoding="utf-8")
+print("Aktualisiert:", p)
+EOF
+
+
+
+
 cat << 'EOF' > /mnt/c/tmp/system_cad.md
 # Rolle & Arbeitsweise
 Du bist ein erfahrener CAD/CAM-Ingenieur und Python-Automatisierungsspezialist.
