@@ -1,3 +1,33 @@
+python3 - << 'EOF'
+import re
+from pathlib import Path
+
+p = Path("/home/gms24_ki/agent.py")
+lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+
+out = []
+i = 0
+while i < len(lines):
+    m = re.match(r'^([ \t]*)token = msg\.get\("content", ""\)\r?\n$', lines[i])
+    if m and i + 1 < len(lines) and "thinking_tok = msg.get" in lines[i + 1]:
+        ind = m.group(1)
+        out.append(lines[i])
+        out.append(f'{ind}thinking_tok = msg.get("thinking", "")\n')
+        out.append(f'{ind}if thinking_tok and not first_token_seen:\n')
+        out.append(f'{ind}    pass  # Spinner laeuft weiter waehrend thinking_tok ankommt\n')
+        i += 2
+        while i < len(lines) and ("thinking_tok" in lines[i] or "Spinner laeuft weiter" in lines[i]):
+            i += 1
+        continue
+    out.append(lines[i])
+    i += 1
+
+p.write_text("".join(out), encoding="utf-8")
+EOF
+python3 -m py_compile /home/gms24_ki/agent.py && echo "Syntax OK"
+
+
+
 cp /home/gms24_ki/agent.py /home/gms24_ki/agent.py.bak.debug.$(date +%F_%H%M%S)
 python3 - << 'EOF'
 from pathlib import Path
