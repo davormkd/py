@@ -1,3 +1,12 @@
+Erstelle im aktuellen Arbeitsverzeichnis (`/mnt/c/tmp`) das Python-Skript `gen_quader.py` und führe es aus.
+Es soll einen Quader (100 mm x 60 mm x 40 mm, Ursprung 0,0,0 bis 100,60,40) erzeugen als:
+1. `quader_magics.stl` (binäre STL, 12 Dreiecke, Normalen nach außen, exakt 684 Bytes)
+2. `quader_pic.dxf` (ASCII DXF R12 mit 3DFACE-Flächen für Pictures by PC 3.8)
+Prüfe am Ende per Python-Code Dateigröße und Normalenrichtung und gib nur das Prüfergebnis aus.
+
+
+
+
 mkdir -p /mnt/c/tmp && python3 - << 'EOF'
 import struct, os
 
