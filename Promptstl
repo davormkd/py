@@ -1,0 +1,7 @@
+Erstelle ein eigenständiges Python-Skript `make_quader.py` ohne externe Bibliotheken (nur Python Standard Library: struct, math, os, subprocess) und führe es direkt aus.
+
+Das Skript soll einen Quader mit den Maßen X = 100 mm, Y = 60 mm, Z = 40 mm (Ursprung bei 0, 0, 0 bis 100, 60, 40) erzeugen und in `/mnt/c/tmp/` speichern:
+1. `/mnt/c/tmp/quader_100x60x40.stl`: Eine gültige, geschlossene (manifold) binäre STL-Datei mit exakt 12 Dreiecken und korrekt nach außen gerichteten Flächennormalen (Rechte-Hand-Regel).
+2. `/mnt/c/tmp/quader_100x60x40.dxf`: Eine ASCII-DXF-Datei (AC1009 / R12) im Abschnitt ENTITIES mit 6 geschlossenen 3DFACE-Flächen (oder 12 Dreiecks-3DFACEs), damit Pictures by PC 3.8 sie direkt als 3D-Geometrie importieren kann.
+
+Prüfe im Skript abschließend selbst, ob beide Dateien existieren, > 0 Bytes groß sind und die STL exakt 84 + 12*50 = 684 Bytes umfasst. Gib am Ende nur die Dateipfade und das Prüfergebnis aus.
