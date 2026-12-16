@@ -1,3 +1,15 @@
+Ueberarbeite /mnt/c/tmp/bohr_quader.py vollstaendig und fuehre es aus:
+Erzeuge eine binaere STL /mnt/c/tmp/bohr_quader.stl (exakt 80-Byte-Header, uint32 Dreieckszahl, 50 Bytes/Dreieck) fuer einen Quader von x in [0, 100], y in [0, 60], z in [0, 40] mm mit einer zentrischen Durchgangsbohrung in Z-Richtung bei (x=50, y=30) mit Durchmesser 20 mm (Radius 10 mm, z. B. 36 Segmente).
+Wichtig fuer saubere Manifold-Geometrie:
+1. Innenwand der Bohrung sauber mit Dreiecken verbinden.
+2. Boden (z=0) und Deckel (z=40) jeweils als geschlossenen Ring ohne Durchdringung der Bohrung triangulieren (z. B. ueber einen sauber angeordneten Punkt-/Eckenring zum Bohrungskreis).
+3. Alle 4 Seitenwaende des Quaders sauber in zwei Dreiecke pro Seite aufteilen.
+4. Konsistente Normalen nach aussen sicherstellen und am Ende python3 /mnt/c/tmp/verify.py /mnt/c/tmp/bohr_quader.stl (falls vorhanden) sowie Bounding Box und Dreieckszahl ausgeben.
+
+
+
+
+
 Gib genau einen JSON- oder bash-Block aus, der zuerst mit cat << 'EOF' > /mnt/c/tmp/bohr_quader.py das Skript schreibt (100x60x40 mm Quader mit zentrischer Durchgangsbohrung D=20 mm in Z-Richtung, binaere STL mit 80-Byte-Header) und danach python3 /mnt/c/tmp/bohr_quader.py && ls -lh /mnt/c/tmp/bohr_quader* ausfuehrt.
 
 
