@@ -1,3 +1,67 @@
+cp /home/gms24_ki/agent.py /home/gms24_ki/agent.py.bak.bashfmt.$(date +%F_%H%M%S)
+python3 - << 'EOF'
+import re
+from pathlib import Path
+
+p = Path("/home/gms24_ki/agent.py")
+src = p.read_text(encoding="utf-8")
+
+pattern = re.compile(
+    r"^def extract_bash_command\(text: str\):.*?(?=^while True:)",
+    flags=re.MULTILINE | re.DOTALL,
+)
+
+new_func = '''def extract_bash_command(text: str):
+    cleaned = text.strip()
+    decoder = json.JSONDecoder()
+
+    # 1. Kandidaten aus ```json ... ``` und allen {...}-Stellen sammeln
+    json_candidates = []
+    for m in re.finditer(r"```(?:json)?\\s*(.*?)\\s*```", cleaned, flags=re.DOTALL | re.IGNORECASE):
+        json_candidates.append(m.group(1).strip())
+
+    for idx, ch in enumerate(cleaned):
+        if ch == "{":
+            try:
+                obj, _ = decoder.raw_decode(cleaned[idx:])
+                if isinstance(obj, dict):
+                    json_candidates.append(obj)
+            except Exception:
+                pass
+
+    for cand in json_candidates:
+        try:
+            data = cand if isinstance(cand, dict) else json.loads(cand)
+            if (
+                isinstance(data, dict)
+                and data.get("action") == "bash"
+                and isinstance(data.get("command"), str)
+                and data["command"].strip()
+            ):
+                return data["command"].strip()
+        except Exception:
+            continue
+
+    # 2. Fallback: ```bash ... ``` oder ```sh ... ``` Codeblock direkt ausführen
+    bash_match = re.search(r"```(?:bash|sh)\\s*(.*?)\\s*```", cleaned, flags=re.DOTALL | re.IGNORECASE)
+    if bash_match and bash_match.group(1).strip():
+        return bash_match.group(1).strip()
+
+    return None
+
+
+'''
+
+if not pattern.search(src):
+    raise RuntimeError("Konnte def extract_bash_command bis 'while True:' nicht eindeutig finden.")
+
+updated = pattern.sub(new_func, src, count=1)
+p.write_text(updated, encoding="utf-8")
+print("extract_bash_command aktualisiert.")
+EOF
+python3 -m py_compile /home/gms24_ki/agent.py && echo "Syntax OK"
+
+
 python3 - << 'EOF'
 import re
 from pathlib import Path
