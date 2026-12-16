@@ -1,3 +1,75 @@
+cp /home/gms24_ki/agent.py /home/gms24_ki/agent.py.bak.v3.$(date +%F_%H%M%S)
+python3 - << 'EOF'
+from pathlib import Path
+
+p = Path("/home/gms24_ki/agent.py")
+lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+
+start_idx = next(i for i, l in enumerate(lines) if l.startswith("def extract_bash_command("))
+end_idx = next(i for i, l in enumerate(lines[start_idx:], start=start_idx) if l.startswith("while True:"))
+
+new_func = '''def extract_bash_command(text: str):
+    cleaned = text.strip()
+    decoder = json.JSONDecoder()
+
+    # 1. JSON-Objekte aus ```json ... ``` und allen {...}-Stellen prüfen
+    json_candidates = []
+    for m in re.finditer(r"```(?:json)?\\s*(.*?)\\s*```", cleaned, flags=re.DOTALL | re.IGNORECASE):
+        json_candidates.append(m.group(1).strip())
+
+    for idx, ch in enumerate(cleaned):
+        if ch == "{":
+            try:
+                obj, _ = decoder.raw_decode(cleaned[idx:])
+                if isinstance(obj, dict):
+                    json_candidates.append(obj)
+            except Exception:
+                pass
+
+    for cand in json_candidates:
+        try:
+            data = cand if isinstance(cand, dict) else json.loads(cand)
+            if (
+                isinstance(data, dict)
+                and data.get("action") == "bash"
+                and isinstance(data.get("command"), str)
+                and data["command"].strip()
+            ):
+                return data["command"].strip()
+        except Exception:
+            continue
+
+    # 2. Explizite ```bash ... ``` oder ```sh ... ``` Blöcke ausführen
+    bash_match = re.search(r"```(?:bash|sh)\\s*(.*?)\\s*```", cleaned, flags=re.DOTALL | re.IGNORECASE)
+    if bash_match and bash_match.group(1).strip():
+        return bash_match.group(1).strip()
+
+    # 3. Fallback für ungetaggte ``` ... ``` Blöcke mit Shell-/Python-Befehlen
+    any_fence = re.search(r"```\\s*(.*?)\\s*```", cleaned, flags=re.DOTALL)
+    if any_fence:
+        block = any_fence.group(1).strip()
+        if any(k in block for k in ("cat ", "python3 ", "echo ", "ls ", "EOF")):
+            return block
+
+    return None
+
+
+'''
+
+lines[start_idx:end_idx] = [new_func]
+p.write_text("".join(lines), encoding="utf-8")
+print(f"Ersetzt von Zeile {start_idx + 1} bis {end_idx}.")
+EOF
+python3 -m py_compile /home/gms24_ki/agent.py && echo "Syntax OK"
+grep -n -A 42 "def extract_bash_command" /home/gms24_ki/agent.py
+
+
+
+
+
+
+
+
 cp /home/gms24_ki/agent.py /home/gms24_ki/agent.py.bak.v2.$(date +%F_%H%M%S)
 python3 - << 'EOF'
 import re
