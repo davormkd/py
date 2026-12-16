@@ -1,3 +1,7 @@
+Fuehre genau einen Bash-Befehl aus, der mit cat << 'EOF' > /mnt/c/tmp/bohr_quader.py das Skript schreibt, es mit python3 ausfuehrt und danach ls -lh /mnt/c/tmp/bohr_quader* anzeigt. Der Quader soll 100x60x40 mm gross sein, eine zentrische Durchgangsbohrung (Durchmesser 20 mm) in Z-Richtung haben und als binaere STL mit exakt 80-Byte-Header gespeichert werden.
+
+
+
 cp /home/gms24_ki/agent.py /home/gms24_ki/agent.py.bak.bashfmt.$(date +%F_%H%M%S)
 python3 - << 'EOF'
 import re
