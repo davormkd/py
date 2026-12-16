@@ -1,3 +1,68 @@
+mkdir -p /mnt/c/tmp && python3 - << 'EOF'
+import struct, os
+
+os.makedirs("/mnt/c/tmp", exist_ok=True)
+x0, y0, z0 = 0.0, 0.0, 0.0
+x1, y1, z1 = 100.0, 60.0, 40.0
+
+# 12 Dreiecke (Quader 100x60x40), Normalen nach aussen (Rechte-Hand-Regel)
+tris = [
+    # unten (-Z)
+    ((0,0,0), (0,1,0), (1,1,0)), ((0,0,0), (1,1,0), (1,0,0)),
+    # oben (+Z)
+    ((0,0,1), (1,0,1), (1,1,1)), ((0,0,1), (1,1,1), (0,1,1)),
+    # vorne (-Y)
+    ((0,0,0), (1,0,0), (1,0,1)), ((0,0,0), (1,0,1), (0,0,1)),
+    # hinten (+Y)
+    ((1,1,0), (0,1,0), (0,1,1)), ((1,1,0), (0,1,1), (1,1,1)),
+    # links (-X)
+    ((0,1,0), (0,0,0), (0,0,1)), ((0,1,0), (0,0,1), (0,1,1)),
+    # rechts (+X)
+    ((1,0,0), (1,1,0), (1,1,1)), ((1,0,0), (1,1,1), (1,0,1)),
+]
+
+def pt(u, v, w):
+    return (
+        x0 + u * (x1 - x0),
+        y0 + v * (y1 - y0),
+        z0 + w * (z1 - z0),
+    )
+
+def cross_norm(a, b, c):
+    ux, uy, uz = b[0]-a[0], b[1]-a[1], b[2]-a[2]
+    vx, vy, vz = c[0]-a[0], c[1]-a[1], c[2]-a[2]
+    nx, ny, nz = uy*vz - uz*vy, uz*vx - ux*vz, ux*vy - uy*vx
+    ln = (nx*nx + ny*ny + nz*nz) ** 0.5
+    return (nx/ln, ny/ln, nz/ln) if ln else (0.0, 0.0, 0.0)
+
+stl_path = "/mnt/c/tmp/quader_100x60x40.stl"
+with open(stl_path, "wb") as f:
+    f.write(b"\x00" * 80)
+    f.write(struct.pack("<I", len(tris)))
+    for a0, b0, c0 in tris:
+        a, b, c = pt(*a0), pt(*b0), pt(*c0)
+        n = cross_norm(a, b, c)
+        f.write(struct.pack("<12fH", *n, *a, *b, *c, 0))
+
+dxf_path = "/mnt/c/tmp/quader_100x60x40.dxf"
+with open(dxf_path, "w", encoding="ascii") as f:
+    f.write("0\nSECTION\n2\nENTITIES\n")
+    for a0, b0, c0 in tris:
+        a, b, c = pt(*a0), pt(*b0), pt(*c0)
+        f.write(
+            f"0\n3DFACE\n8\n0\n"
+            f"10\n{a[0]}\n20\n{a[1]}\n30\n{a[2]}\n"
+            f"11\n{b[0]}\n21\n{b[1]}\n31\n{b[2]}\n"
+            f"12\n{c[0]}\n22\n{c[1]}\n32\n{c[2]}\n"
+            f"13\n{c[0]}\n23\n{c[1]}\n33\n{c[2]}\n"
+        )
+    f.write("0\nENDSEC\n0\nEOF\n")
+
+print("STL bytes:", os.path.getsize(stl_path), "| DXF bytes:", os.path.getsize(dxf_path))
+EOF
+
+
+
 Erstelle ein eigenständiges Python-Skript `make_quader.py` ohne externe Bibliotheken (nur Python Standard Library: struct, math, os, subprocess) und führe es direkt aus.
 
 Das Skript soll einen Quader mit den Maßen X = 100 mm, Y = 60 mm, Z = 40 mm (Ursprung bei 0, 0, 0 bis 100, 60, 40) erzeugen und in `/mnt/c/tmp/` speichern:
