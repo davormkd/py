@@ -1,3 +1,149 @@
+python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/quader_magics.stl --allow-nonzero-attr && \
+python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/bohr_quader.stl
+
+
+cat << 'EOF' > /mnt/c/tmp/verify_stl.py
+import argparse
+import math
+import os
+import struct
+import sys
+import numpy as np
+
+
+def fail(msg: str) -> None:
+    print(f"FAIL: {msg}")
+    sys.exit(1)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Strict Binary STL manifold verifier")
+    parser.add_argument("stl_path", help="Path to binary STL file")
+    parser.add_argument("--tol", type=float, default=1e-4, help="Vertex snapping tolerance (mm)")
+    parser.add_argument("--allow-nonzero-attr", action="store_true", help="Do not fail on attr != 0")
+    args = parser.parse_args()
+
+    path = args.stl_path
+    if not os.path.isfile(path):
+        fail(f"Datei nicht gefunden: {path}")
+
+    size = os.path.getsize(path)
+    if size < 84:
+        fail(f"Datei zu klein fuer Binary STL ({size} Bytes < 84)")
+
+    with open(path, "rb") as f:
+        header = f.read(80)
+        tri_count = struct.unpack("<I", f.read(4))[0]
+        expected_size = 84 + 50 * tri_count
+        if size != expected_size:
+            fail(f"Groesse passt nicht zu Header-Count: {size} != {expected_size} (count={tri_count})")
+        if tri_count == 0:
+            fail("Dreiecksanzahl ist 0")
+
+        raw = f.read(50 * tri_count)
+        if len(raw) != 50 * tri_count:
+            fail("Unerwartetes Dateiende beim Lesen der Dreiecke")
+
+    # 50 Bytes/Dreieck: 12 floats (normal, v1, v2, v3) + uint16 attr
+    dtype = np.dtype([
+        ("n", "<f4", (3,)),
+        ("v1", "<f4", (3,)),
+        ("v2", "<f4", (3,)),
+        ("v3", "<f4", (3,)),
+        ("attr", "<u2"),
+    ])
+    tris = np.frombuffer(raw, dtype=dtype)
+
+    verts = np.stack([tris["v1"], tris["v2"], tris["v3"]], axis=1).astype(np.float64)
+    normals = tris["n"].astype(np.float64)
+    attrs = tris["attr"]
+
+    # 1. NaN / Inf
+    if not (np.isfinite(verts).all() and np.isfinite(normals).all()):
+        fail("NaN oder Inf in Vertices/Normalen gefunden")
+
+    # 2. Attribute byte count
+    nonzero_attr = int(np.count_nonzero(attrs))
+    if nonzero_attr > 0 and not args.allow_nonzero_attr:
+        fail(f"attribute_byte_count != 0 bei {nonzero_attr}/{tri_count} Dreiecken")
+
+    # 3. Entartete Dreiecke & Winding-Normalen
+    e1 = verts[:, 1] - verts[:, 0]
+    e2 = verts[:, 2] - verts[:, 0]
+    cross = np.cross(e1, e2)
+    areas = 0.5 * np.linalg.norm(cross, axis=1)
+    degenerate = int(np.count_nonzero(areas <= 1e-12))
+    if degenerate > 0:
+        fail(f"{degenerate} entartete Dreiecke (Flaeche ~ 0)")
+
+    winding_n = cross / areas[:, None] * 0.5
+    n_norms = np.linalg.norm(normals, axis=1)
+    nonzero_n = n_norms > 1e-6
+    unit_err = np.max(np.abs(n_norms[nonzero_n] - 1.0)) if np.any(nonzero_n) else 0.0
+    dots = np.sum(normals * winding_n, axis=1)
+    flipped_vs_stored = int(np.count_nonzero(dots < -0.5))
+
+    # 4. Vertex-Quantisierung fuer Kantenpaar-Topologie
+    scale = 1.0 / args.tol
+    q = np.rint(verts * scale).astype(np.int64)
+
+    # Gerichtete Kanten (a -> b)
+    edges_dir = np.concatenate([
+        np.stack([q[:, 0], q[:, 1]], axis=1),
+        np.stack([q[:, 1], q[:, 2]], axis=1),
+        np.stack([q[:, 2], q[:, 0]], axis=1),
+    ], axis=0)
+
+    # Ungerichtete Kanten fuer Paarungs-Check
+    a = edges_dir[:, 0]
+    b = edges_dir[:, 1]
+    swap = (a[:, 0] > b[:, 0]) | ((a[:, 0] == b[:, 0]) & ((a[:, 1] > b[:, 1]) | ((a[:, 1] == b[:, 1]) & (a[:, 2] > b[:, 2]))))
+    u = np.where(swap[:, None], b, a)
+    v = np.where(swap[:, None], a, b)
+    undirected = np.concatenate([u, v], axis=1)
+
+    _, counts = np.unique(undirected, axis=0, return_counts=True)
+    open_edges = int(np.count_nonzero(counts == 1))
+    non_manifold_edges = int(np.count_nonzero(counts > 2))
+
+    # Gegensinnige Paarung pruefen (a->b sollte genau so oft vorkommen wie b->a)
+    dir_map = {}
+    for x0, x1, x2, y0, y1, y2 in edges_dir.reshape(-1, 6):
+        k = (int(x0), int(x1), int(x2), int(y0), int(y1), int(y2))
+        dir_map[k] = dir_map.get(k, 0) + 1
+
+    mismatch_pairs = 0
+    for (x0, x1, x2, y0, y1, y2), c in dir_map.items():
+        rev = (y0, y1, y2, x0, x1, x2)
+        if dir_map.get(rev, 0) != c:
+            mismatch_pairs += 1
+
+    # 5. Signiertes Volumen (6 * V = sum(v1 . (v2 x v3)))
+    signed_vol = float(np.sum(verts[:, 0] * np.cross(verts[:, 1], verts[:, 2])) / 6.0)
+
+    mins = verts.reshape(-1, 3).min(axis=0)
+    maxs = verts.reshape(-1, 3).max(axis=0)
+
+    print(f"FILE: {path}")
+    print(f"TRIANGLES: {tri_count} | SIZE: {size} bytes | ATTR_NONZERO: {nonzero_attr}")
+    print(f"BBOX: ({mins[0]:.2f}, {mins[1]:.2f}, {mins[2]:.2f}) -> ({maxs[0]:.2f}, {maxs[1]:.2f}, {maxs[2]:.2f})")
+    print(f"SIGNED_VOL: {signed_vol:.3f} mm^3 | MAX_UNIT_ERR: {unit_err:.4f} | FLIPPED_VS_STORED: {flipped_vs_stored}")
+    print(f"OPEN_EDGES: {open_edges} | NON_MANIFOLD_EDGES: {non_manifold_edges} | MISMATCH_DIRS: {mismatch_pairs}")
+
+    if open_edges > 0 or non_manifold_edges > 0 or mismatch_pairs > 0:
+        fail("Topologie nicht geschlossen/manifold")
+    if signed_vol <= 0.0:
+        fail("Negatives oder null Volumen (Winding/Normalen vermutlich nach innen)")
+
+    print("PASS: Manifold & Format OK")
+
+
+if __name__ == "__main__":
+    main()
+EOF
+
+
+
 python3 - << 'EOF'
 for mod in ("trimesh", "numpy", "scipy", "shapely", "manifold3d", "cadquery", "occwl"):
     try:
