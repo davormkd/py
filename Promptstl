@@ -1,3 +1,12 @@
+cat << 'EOF' > /mnt/c/cad_pipeline/MILESTONE.md
+# Milestone: CAD Pipeline v1 (Plan & Baseline)
+- Baseline STL: out/stufe_flansch_merged.stl (manifold, Magics 9.54 & Pictures by PC 3.8 OK)
+- Gate: /mnt/c/cad_pipeline/verify_stl.py
+- Next: Align run_spec.py <-> verify_stl.py CLI flags, then move to generic feature specs & job loop.
+EOF
+
+
+
 python3 -m py_compile /mnt/c/cad_pipeline/run_spec.py /mnt/c/cad_pipeline/scripts/build_bohr_platte.py /mnt/c/cad_pipeline/scripts/build_stufe_flansch_merged.py && \
 python3 /mnt/c/cad_pipeline/run_spec.py /mnt/c/cad_pipeline/specs/bohr_platte.json && \
 python3 /mnt/c/cad_pipeline/run_spec.py /mnt/c/cad_pipeline/specs/stufe_flansch.json
