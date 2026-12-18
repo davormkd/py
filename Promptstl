@@ -27,6 +27,35 @@ EOF
 
 
 
+python3 - << 'EOF'
+import struct, numpy as np
+from collections import Counter
+
+with open("/mnt/c/tmp/stufe_flansch_merged.stl", "rb") as f:
+    f.read(80)
+    n = struct.unpack("<I", f.read(4))[0]
+    raw = f.read(50 * n)
+
+dt = np.dtype([("n","<f4",(3,)),("v1","<f4",(3,)),("v2","<f4",(3,)),("v3","<f4",(3,)),("a","<u2")])
+t = np.frombuffer(raw, dt)
+verts = np.stack([t["v1"], t["v2"], t["v3"]], axis=1)
+
+c = Counter()
+for tri in verts:
+    q = [tuple(np.round(p * 1e4).astype(np.int64)) for p in tri]
+    for i in range(3):
+        a, b = q[i], q[(i+1)%3]
+        e = (a, b) if a <= b else (b, a)
+        c[e] += 1
+
+open_e = [e for e, k in c.items() if k != 2]
+print("open_edges:", len(open_e))
+for a, b in open_e[:16]:
+    print(" ", tuple(x/1e4 for x in a), "->", tuple(x/1e4 for x in b))
+EOF
+
+
+
 cat << 'EOF' > /mnt/c/tmp/build_stufe_flansch_merged.py
 import math
 import os
