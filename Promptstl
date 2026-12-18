@@ -1,3 +1,18 @@
+mv /mnt/c/cad_pipeline/scripts/build_stufe_flansch_merged.py /mnt/c/cad_pipeline/scripts/build_stufe_flansch_merged.py.bak_stlwriter && \
+cp /mnt/c/tmp/build_stufe_flansch_merged.py /mnt/c/cad_pipeline/scripts/build_stufe_flansch_merged.py && \
+python3 - << 'EOF'
+p = "/mnt/c/cad_pipeline/scripts/build_stufe_flansch_merged.py"
+src = open(p, "r", encoding="utf-8").read()
+old = 'out_path = "/mnt/c/tmp/stufe_flansch_merged.stl"'
+new = 'out_path = "/mnt/c/cad_pipeline/out/stufe_flansch_merged.stl"'
+if old in src:
+    open(p, "w", encoding="utf-8").write(src.replace(old, new, 1))
+EOF
+PYTHONPATH=/mnt/c/cad_pipeline python3 /mnt/c/cad_pipeline/scripts/build_stufe_flansch_merged.py && \
+python3 /mnt/c/cad_pipeline/verify_stl.py /mnt/c/cad_pipeline/out/stufe_flansch_merged.stl
+
+
+
 PYTHONPATH=/mnt/c/cad_pipeline python3 /mnt/c/cad_pipeline/scripts/build_stufe_flansch_merged.py && \
 python3 /mnt/c/cad_pipeline/verify_stl.py /mnt/c/cad_pipeline/out/stufe_flansch_merged.stl
 
