@@ -1,3 +1,246 @@
+python3 - << 'EOF' && python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/bohr_quader_lib.stl
+import sys
+sys.path.insert(0, "/mnt/c/tmp")
+from cad_lib import circle_loop, extrude_polygon_z, rect_loop, write_stl_binary
+
+outer = rect_loop(0.0, 0.0, 100.0, 60.0)
+hole = circle_loop(50.0, 30.0, 10.0, segments=36, cw=True)
+tris = extrude_polygon_z(outer, 0.0, 40.0, holes=[hole])
+write_stl_binary("/mnt/c/tmp/bohr_quader_lib.stl", tris, "bohr_quader_lib 100x60x40 D20")
+print(f"WROTE {len(tris)} triangles")
+EOF
+
+
+
+cat << 'EOF' > /mnt/c/tmp/cad_lib.py
+import math
+import os
+import struct
+import numpy as np
+
+
+def _area_2d(poly):
+    s = 0.0
+    n = len(poly)
+    for i in range(n):
+        x0, y0 = poly[i]
+        x1, y1 = poly[(i + 1) % n]
+        s += x0 * y1 - x1 * y0
+    return 0.5 * s
+
+
+def _ensure_ccw(poly, ccw=True):
+    pts = [tuple(map(float, p)) for p in poly]
+    if len(pts) >= 3 and pts[0] == pts[-1]:
+        pts.pop()
+    area = _area_2d(pts)
+    if (ccw and area < 0.0) or ((not ccw) and area > 0.0):
+        pts.reverse()
+    return pts
+
+
+def _point_in_tri_2d(p, a, b, c, eps=1e-9):
+    px, py = p
+    ax, ay = a
+    bx, by = b
+    cx, cy = c
+    d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by)
+    d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy)
+    d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay)
+    has_neg = (d1 < -eps) or (d2 < -eps) or (d3 < -eps)
+    has_pos = (d1 > eps) or (d2 > eps) or (d3 > eps)
+    return not (has_neg and has_pos)
+
+
+def _dist_sq(a, b):
+    dx = a[0] - b[0]
+    dy = a[1] - b[1]
+    return dx * dx + dy * dy
+
+
+def _bridge_holes(outer_ccw, holes_cw):
+    """Verbindet Outer-CCW und Hole-CW-Loops zu einem einzigen einfachen Polygon."""
+    poly = list(outer_ccw)
+    holes = [_ensure_ccw(h, ccw=False) for h in holes_cw]
+
+    # Rechts nach links sortieren, damit Bruecken sauber ansetzen
+    holes.sort(key=lambda h: max(p[0] for p in h), reverse=True)
+
+    for hole in holes:
+        h_idx = max(range(len(hole)), key=lambda i: hole[i][0])
+        hp = hole[h_idx]
+
+        # Naechsten sichtbaren/gueltigen Punkt auf dem aktuellen Polygon suchen
+        best_o_idx = None
+        best_d = float("inf")
+        for i, op in enumerate(poly):
+            d = _dist_sq(op, hp)
+            if d < best_d:
+                best_d = d
+                best_o_idx = i
+
+        hole_rot = hole[h_idx:] + hole[:h_idx]
+        # Bridge: poly[best_o_idx] -> hole_rot[0] -> ... -> hole_rot[-1] -> hole_rot[0] -> poly[best_o_idx]
+        bridge = hole_rot + [hole_rot[0], poly[best_o_idx]]
+        poly = poly[: best_o_idx + 1] + bridge + poly[best_o_idx + 1 :]
+
+    return poly
+
+
+def triangulate_polygon_2d(outer, holes=None):
+    """Ear-Clipping fuer einfaches 2D-Polygon (optional mit Loechern). Liefert (a,b,c) CCW."""
+    outer_ccw = _ensure_ccw(outer, ccw=True)
+    if holes:
+        pts = _bridge_holes(outer_ccw, holes)
+    else:
+        pts = outer_ccw
+
+    # Aufeinanderfolgende Duplikate entfernen
+    cleaned = []
+    for p in pts:
+        if not cleaned or _dist_sq(cleaned[-1], p) > 1e-14:
+            cleaned.append(p)
+    if len(cleaned) > 1 and _dist_sq(cleaned[0], cleaned[-1]) <= 1e-14:
+        cleaned.pop()
+
+    idx = list(range(len(cleaned)))
+    tris = []
+    guard = 0
+
+    while len(idx) > 3 and guard < 20000:
+        guard += 1
+        ear_found = False
+        m = len(idx)
+        for k in range(m):
+            i_prev = idx[(k - 1) % m]
+            i_curr = idx[k]
+            i_next = idx[(k + 1) % m]
+            a, b, c = cleaned[i_prev], cleaned[i_curr], cleaned[i_next]
+
+            cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            if cross <= 1e-11:
+                continue
+
+            contains_any = False
+            for j in idx:
+                if j in (i_prev, i_curr, i_next):
+                    continue
+                if _point_in_tri_2d(cleaned[j], a, b, c):
+                    contains_any = True
+                    break
+            if contains_any:
+                continue
+
+            tris.append((a, b, c))
+            idx.pop(k)
+            ear_found = True
+            break
+
+        if not ear_found:
+            # Fallback bei fast kollinearen Brueckenkanten: kleinste Flaeche kappen
+            k = 0
+            a, b, c = cleaned[idx[0]], cleaned[idx[1]], cleaned[idx[2]]
+            tris.append((a, b, c))
+            idx.pop(1)
+
+    if len(idx) == 3:
+        tris.append((cleaned[idx[0]], cleaned[idx[1]], cleaned[idx[2]]))
+
+    return tris
+
+
+def circle_loop(cx, cy, r, segments=32, cw=False):
+    pts = []
+    for i in range(segments):
+        ang = 2.0 * math.pi * i / segments
+        pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+    return _ensure_ccw(pts, ccw=not cw)
+
+
+def rect_loop(x0, y0, x1, y1, ccw=True):
+    pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    return _ensure_ccw(pts, ccw=ccw)
+
+
+def _quad_tris(p0, p1, p2, p3):
+    return [(p0, p1, p2), (p0, p2, p3)]
+
+
+def extrude_polygon_z(outer, z0, z1, holes=None):
+    """Erzeugt geschlossenes Volumen-Mesh durch Extrusion eines 2D-Polygons (mit Loechern) in Z."""
+    if z1 <= z0:
+        raise ValueError("z1 muss groesser als z0 sein")
+
+    outer_ccw = _ensure_ccw(outer, ccw=True)
+    holes_cw = [_ensure_ccw(h, ccw=False) for h in (holes or [])]
+    cap_tris_2d = triangulate_polygon_2d(outer_ccw, holes_cw)
+
+    tris = []
+
+    # Deckel (z = z1, Normale +Z -> CCW)
+    for a, b, c in cap_tris_2d:
+        tris.append(((a[0], a[1], z1), (b[0], b[1], z1), (c[0], c[1], z1)))
+
+    # Boden (z = z0, Normale -Z -> CW)
+    for a, b, c in cap_tris_2d:
+        tris.append(((a[0], a[1], z0), (c[0], c[1], z0), (b[0], b[1], z0)))
+
+    # Aussenwand (CCW -> Normale nach aussen)
+    n_out = len(outer_ccw)
+    for i in range(n_out):
+        x0, y0 = outer_ccw[i]
+        x1, y1 = outer_ccw[(i + 1) % n_out]
+        tris.extend(_quad_tris((x0, y0, z0), (x1, y1, z0), (x1, y1, z1), (x0, y0, z1)))
+
+    # Innenwaende der Bohrungen (CW -> Normale nach innen zur Bohrung)
+    for hole in holes_cw:
+        n_h = len(hole)
+        for i in range(n_h):
+            x0, y0 = hole[i]
+            x1, y1 = hole[(i + 1) % n_h]
+            tris.extend(_quad_tris((x0, y0, z0), (x1, y1, z0), (x1, y1, z1), (x0, y0, z1)))
+
+    return tris
+
+
+def _normal(a, b, c):
+    u = np.array(b, dtype=np.float64) - np.array(a, dtype=np.float64)
+    v = np.array(c, dtype=np.float64) - np.array(a, dtype=np.float64)
+    n = np.cross(u, v)
+    ln = float(np.linalg.norm(n))
+    if ln <= 1e-15:
+        return (0.0, 0.0, 0.0)
+    n /= ln
+    return (float(n[0]), float(n[1]), float(n[2]))
+
+
+def write_stl_binary(path, triangles, header_text="Binary STL cad_lib"):
+    header = header_text.encode("ascii", errors="ignore")[:80].ljust(80, b"\x00")
+    out_dir = os.path.dirname(path)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+
+    with open(path, "wb") as f:
+        f.write(header)
+        f.write(struct.pack("<I", len(triangles)))
+        for p0, p1, p2 in triangles:
+            nx, ny, nz = _normal(p0, p1, p2)
+            f.write(
+                struct.pack(
+                    "<12fH",
+                    nx, ny, nz,
+                    float(p0[0]), float(p0[1]), float(p0[2]),
+                    float(p1[0]), float(p1[1]), float(p1[2]),
+                    float(p2[0]), float(p2[1]), float(p2[2]),
+                    0,
+                )
+            )
+EOF
+
+
+
+
+
 python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/quader_magics.stl --allow-nonzero-attr && \
 python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/bohr_quader.stl
 
