@@ -1,4 +1,39 @@
 python3 - << 'EOF'
+p = "/mnt/c/tmp/build_stufe_flansch_merged.py"
+src = open(p, "r", encoding="utf-8").read()
+
+old_block = """    # Schulter z=20 (+Z)
+    shoulder_rects = [
+        (0.0, 0.0, 120.0, 15.0),
+        (0.0, 65.0, 120.0, 80.0),
+        (0.0, 15.0, 20.0, 65.0),
+        (100.0, 15.0, 120.0, 65.0),
+    ]
+    for x0, y0, x1, y1 in shoulder_rects:
+        for a, b, c in triangulate_polygon_2d(rect_loop(x0, y0, x1, y1, ccw=True)):
+            tris.append(((a[0], a[1], 20.0), (b[0], b[1], 20.0), (c[0], c[1], 20.0)))"""
+
+new_block = """    # Schulter z=20 (+Z): 4 Randstreifen ohne innere Trennkanten
+    strips = [
+        ((0.0, 0.0), (120.0, 0.0), (100.0, 15.0), (20.0, 15.0)),      # vorn
+        ((120.0, 0.0), (120.0, 80.0), (100.0, 65.0), (100.0, 15.0)),  # rechts
+        ((120.0, 80.0), (0.0, 80.0), (20.0, 65.0), (100.0, 65.0)),    # hinten
+        ((0.0, 80.0), (0.0, 0.0), (20.0, 15.0), (20.0, 65.0)),        # links
+    ]
+    for p0, p1, p2, p3 in strips:
+        z = 20.0
+        q0, q1, q2, q3 = (p0[0], p0[1], z), (p1[0], p1[1], z), (p2[0], p2[1], z), (p3[0], p3[1], z)
+        tris.extend(quad_tris(q0, q1, q2, q3))"""
+
+assert old_block in src, "Schulter-Block nicht gefunden"
+open(p, "w", encoding="utf-8").write(src.replace(old_block, new_block, 1))
+EOF
+python3 /mnt/c/tmp/build_stufe_flansch_merged.py && \
+python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/stufe_flansch_merged.stl
+
+
+
+python3 - << 'EOF'
 import struct, numpy as np
 from collections import Counter
 
