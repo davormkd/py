@@ -1,3 +1,7 @@
+PYTHONPATH=/mnt/c/cad_pipeline python3 /mnt/c/cad_pipeline/scripts/build_stufe_flansch_merged.py && \
+python3 /mnt/c/cad_pipeline/verify_stl.py /mnt/c/cad_pipeline/out/stufe_flansch_merged.stl
+
+
 Arbeitsverzeichnis: /mnt/c/cad_pipeline
 Abhaengigkeiten: Nur Python-Standardbibliothek + numpy (keine trimesh/cadquery/externen CAD-Pakete).
 Zielformat: Binaere STL (80-Byte-Header, uint32 Count, 50 Bytes/Dreieck) unter /mnt/c/cad_pipeline/out/.
