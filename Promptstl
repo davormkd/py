@@ -1,3 +1,42 @@
+Ueberarbeite /mnt/c/tmp/stufe_flansch.py komplett auf Basis von /mnt/c/tmp/cad_lib.py:
+- Ziel: /mnt/c/tmp/stufe_flansch.stl als binaere STL (80-Byte-Header, uint32 Count, 50 Bytes/Dreieck).
+- Geometrie:
+  1. Grundplatte: [0, 120] x [0, 80] x [0, 20] mm mit zwei Bohrungen D=16 mm bei (40, 40) und (85, 40).
+  2. Aufsatz: [20, 100] x [15, 65] x [20, 45] mm mit denselben zwei Bohrungen D=16 mm.
+- WICHTIG: Keine koplanare Doppelflaeche bei z=20 liegen lassen. Entweder die gemeinsame Deck-/Bodenflaeche bei z=20 sauber als Ring-Differenz (Aussenring der Grundplatte minus Aufsatz-Rechteck) modellieren oder direkt als eine geschlossene, manifold Huelle aufbauen.
+- Nach dem Schreiben zwingend ausfuehren:
+  python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/stufe_flansch.stl
+- Nur wenn der Exit-Code 0 ist (PASS, OPEN_EDGES=0, NON_MANIFOLD_EDGES=0, MISMATCH_DIRS=0), als fertig melden. Bei Fehler nur den kurzen Gate-Output zeigen und gezielt patchen.
+
+
+
+python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/stufe_flansch.stl && \
+ls -lh /mnt/c/tmp/stufe_basis.stl /mnt/c/tmp/stufe_aufsatz.stl /mnt/c/tmp/stufe_flansch.stl
+
+
+
+python3 - << 'EOF'
+import sys
+sys.path.insert(0, "/mnt/c/tmp")
+from cad_lib import circle_loop, extrude_polygon_z, rect_loop, write_stl_binary
+
+holes = [
+    circle_loop(40.0, 40.0, 8.0, segments=24, cw=True),
+    circle_loop(85.0, 40.0, 8.0, segments=24, cw=True),
+]
+
+base_tris = extrude_polygon_z(rect_loop(0.0, 0.0, 120.0, 80.0), 0.0, 20.0, holes=holes)
+step_tris = extrude_polygon_z(rect_loop(20.0, 15.0, 100.0, 65.0), 20.0, 45.0, holes=holes)
+
+write_stl_binary("/mnt/c/tmp/stufe_basis.stl", base_tris, "stufe_basis 0..20")
+write_stl_binary("/mnt/c/tmp/stufe_aufsatz.stl", step_tris, "stufe_aufsatz 20..45")
+print(f"basis={len(base_tris)}, aufsatz={len(step_tris)}")
+EOF
+python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/stufe_basis.stl && \
+python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/stufe_aufsatz.stl
+
+
+
 python3 - << 'EOF' && python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/stufe_flansch.stl
 import sys
 sys.path.insert(0, "/mnt/c/tmp")
