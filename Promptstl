@@ -1,3 +1,83 @@
+python3 -m py_compile /mnt/c/cad_pipeline/run_spec.py /mnt/c/cad_pipeline/scripts/build_bohr_platte.py /mnt/c/cad_pipeline/scripts/build_stufe_flansch_merged.py && \
+python3 /mnt/c/cad_pipeline/run_spec.py /mnt/c/cad_pipeline/specs/bohr_platte.json && \
+python3 /mnt/c/cad_pipeline/run_spec.py /mnt/c/cad_pipeline/specs/stufe_flansch.json
+
+
+
+tail -n 15 /mnt/c/cad_pipeline/run_spec.py
+
+cat << 'EOF' > /mnt/c/cad_pipeline/run_spec.py
+import argparse
+import importlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+BASE_DIR = Path("/mnt/c/cad_pipeline")
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+REGISTRY = {
+    "stufe_flansch_merged": ("scripts.build_stufe_flansch_merged", "build_from_spec"),
+    "bohr_platte": ("scripts.build_bohr_platte", "build_from_spec"),
+}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Spec-basierter CAD-STL-Runner mit Verify-Gate")
+    parser.add_argument("spec_path", help="Pfad zur JSON-Spec")
+    parser.add_argument("--tol", type=float, default=1e-4, help="Vertex-Snap-Toleranz für verify_stl.py")
+    parser.add_argument("--allow-nonzero-attr", action="store_true", help="Attribut-Bytes != 0 erlauben")
+    args = parser.parse_args()
+
+    spec_file = Path(args.spec_path)
+    if not spec_file.is_file():
+        print(f"FAIL: Spec nicht gefunden: {spec_file}", file=sys.stderr)
+        return 2
+
+    spec = json.loads(spec_file.read_text(encoding="utf-8"))
+    spec_type = spec.get("type")
+    if spec_type not in REGISTRY:
+        print(f"FAIL: Unbekannter Spec-Typ '{spec_type}'. Erlaubt: {sorted(REGISTRY)}", file=sys.stderr)
+        return 2
+
+    module_name, func_name = REGISTRY[spec_type]
+    mod = importlib.import_module(module_name)
+    build_fn = getattr(mod, func_name)
+
+    out_path = Path(spec["output"])
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    build_fn(spec, str(out_path))
+
+    cmd = [
+        "python3",
+        str(BASE_DIR / "verify_stl.py"),
+        str(out_path),
+        "--tol",
+        str(args.tol),
+    ]
+    if args.allow_nonzero_attr:
+        cmd.append("--allow-nonzero-attr")
+
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.stdout:
+        print(proc.stdout.strip())
+    if proc.returncode != 0:
+        if proc.stderr:
+            print(proc.stderr.strip(), file=sys.stderr)
+        return proc.returncode
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+EOF
+
+
+
+
 python3 /mnt/c/cad_pipeline/run_spec.py /mnt/c/cad_pipeline/specs/bohr_platte.json && \
 python3 /mnt/c/cad_pipeline/run_spec.py /mnt/c/cad_pipeline/specs/stufe_flansch.json
 
