@@ -1,3 +1,37 @@
+Deutlich besser strukturiert – vor allem die Trennung in Fachlich, Technisch und die organisatorische Frage am Ende macht die Mail viel lesbarer. Fachlich und technisch sind aber noch ein paar Ungenauigkeiten und Tippfehler drin, die du vor dem Senden glattziehen solltest.
+Fachliche & technische Punkte zum Nachschärfen
+ * Modell- & VRAM-Aussage: Die Formulierung „kann sich warm anziehen, wenn schon die QWEN-Zwerge sowas schaffen mit den begrenzten 24 GB“ klingt im Team-Kontext etwas zu salopp/zugespitzt – sachlicher ist: „Mit dem begrenzten VRAM (24 GB) sollten wir gezielt auf Teilaufgaben routen, statt alles auf ein Modell zu legen.“
+ * CPU/RAM-Fallback vs. GPU-Auslastung: „Ebenfalls hat der bei den Aufgaben komplett die GPU genutzt, ist nur bei Bedarf auf CPU/RAM ausgewichen“ – bei lokalen Modellen/Skripten ist es meistens umgekehrt: entweder läuft die Inferenz auf GPU (und bei VRAM-Überlauf wird auf CPU/RAM gespillt, was massiv bremst) oder der Geometrie-Build läuft auf CPU. Kurz sauber trennen zwischen Modell-Inferenz und Mesh-Build.
+ * „Analyse von den Claude-Dateien … durch die KI-Modelle auf dem Rechner“: Gut als Idee, aber technisch als Input/Referenz für die Spec-Erstellung formulieren (nicht als „die Modelle lesen blind alte Artefakte und bauen daraus automatisch Wahrheit“), damit Christian keine falschen Erwartungen an die Lokalläufe hat.
+ * „Die ganze Infrastruktur um die KI und VLM auf Updates prüfen“: Lieber konkretisieren auf „Ollama/WebUI, Runner (run_spec.py) und Verify-Gate (verify_stl.py) versionieren und gegentesten“.
+ * „Anpassung von Tokenverbrauch … und dadurch auf bessere Qualität“: Mehr/weniger Tokens allein garantieren keine bessere Geometrie – präziser ist „schlankere Prompts/Diffs statt Voll-Neuschreibungen, um Kontext-Drift und Fehler zu reduzieren“.
+ * Betreff & Rechtschreibung: Betreff steht noch auf „Nächster Wurf“ (besser z. B. Update 3D-Formen / KI-Pipeline (18.12.2026)), außerdem kleine Typos wie Inftrastruktur, sylvester, Ebenfalls hat der (Bezug unklar).
+Finaler Versand-Entwurf (kurz & belastbar)
+To: Christian Schürmann
+Subject: Update 3D-Formen / KI-Pipeline (18.12.2026)
+Hi,
+heute gab es den nächsten Wurf unter:
+T:\KI-AUSTAUSCH\ProjektMGM\Erstellung3DFormen\18122026
+Das Ergebnis ist ein mehrstufiger Stufen-Flansch mit Bohrungen als verschmolzene Einzel-Shell, der im Topologie-Check sauber durchgeht (keine offenen oder nicht-manifold Kanten). Für den Zweck finde ich die Richtung sinnvoll: Mit den begrenzten 24 GB VRAM sollten wir kleinere Qwen-Modelle gezielt auf Teilaufgaben verteilen, statt alles über ein Modell zu fahren.
+Außerdem gab es Fortschritte bei der Automatisierung: Projektordner, ein gemeinsamer Gate-Runner und allgemeine Regeln/Skills sind angelegt, damit neue Teile nicht jedes Mal bei null starten. Bei den bisherigen Läufen lief die GPU sauber mit (ohne spürbaren CPU/RAM-Fallback bei der Inferenz); den Mesh-Build selbst halten wir bewusst schlank und deterministisch.
+Die nächsten Schritte wären:
+Fachlich:
+ * Plan ausarbeiten für: Zeichnung rein -> Modellauswahl je Teilaufgabe -> Verifikation, Validierung und Visualisierung bis zur fertigen STL für Pictures by PC bzw. Magics (falls das so mit eurem Zielbild deckungsgleich ist).
+ * Bisherige Claude-Artefakte/Referenzen von dir systematisch sichten und als Grundlage für Spec-Muster/Tests nutzen.
+Technisch:
+ * Nicht benötigte Modelle ausmisten, die im Alltag kaum Nutzen bringen.
+ * Infrastruktur (Ollama/WebUI, Pipeline-Skripte und Verify-Gate) auf Updates und Kompatibilität prüfen.
+ * Weitere Skills und Markdown-Regeln anlegen, damit die Modelle den Rahmen zuverlässig einhalten.
+ * Token- und Kontextverbrauch straffen (gezielte Diffs/Specs statt Komplett-Neugenerierung), um Wiederholungen und Fehler zu reduzieren.
+Gib gern Bescheid, wenn du mehr Infos brauchst; aktuell läuft wegen der fehlenden Ports alles im Keller direkt auf der KI-Kiste.
+Noch eine organisatorische Frage: Ist der Betrieb ganz normal offen bis auf die Feiertage an Weihnachten und Silvester?
+VG
+Davor
+
+
+
+
+
 Inhaltlich ist die Mail super, aber an ein paar Stellen solltest du sie vor dem Abschicken noch glattziehen – vor allem bei Fakten/Stand, Typo-Check und Kontext für den Empfänger (Christian).
 Was du korrigieren / schärfen solltest
  * „2 Quader separat gebaut … am Ende dann beide stl zusammengefügt“: Im Entwurf steht das so, aber aus dem bisherigen Ablauf war der Stufen-Flansch genau genommen eine verschmolzene Einzel-Shell (ohne doppelte Kontaktfläche im Mesh), nicht zwei nachträglich verklebte STLs – lieber sauber als „mehrstufiger Stufen-Flansch mit Bohrungen als geschlossene Einzel-Shell“ formulieren.
