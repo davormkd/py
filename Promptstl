@@ -1,3 +1,7 @@
+python3 /mnt/c/tmp/stufe_flansch.py && python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/stufe_flansch.stl
+
+
+
 python3 - << 'EOF' && python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/bohr_quader_lib.stl
 import sys
 sys.path.insert(0, "/mnt/c/tmp")
