@@ -1,3 +1,23 @@
+python3 - << 'EOF' && python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/stufe_flansch.stl
+import sys
+sys.path.insert(0, "/mnt/c/tmp")
+from cad_lib import circle_loop, extrude_polygon_z, rect_loop, write_stl_binary
+
+holes = [
+    circle_loop(40.0, 40.0, 8.0, segments=24, cw=True),
+    circle_loop(85.0, 40.0, 8.0, segments=24, cw=True),
+]
+
+base_tris = extrude_polygon_z(rect_loop(0.0, 0.0, 120.0, 80.0), 0.0, 20.0, holes=holes)
+step_tris = extrude_polygon_z(rect_loop(20.0, 15.0, 100.0, 65.0), 20.0, 45.0, holes=holes)
+
+tris = base_tris + step_tris
+write_stl_binary("/mnt/c/tmp/stufe_flansch.stl", tris, "stufe_flansch 120x80x45 2xD16")
+print(f"WROTE {len(tris)} triangles")
+EOF
+
+
+
 python3 /mnt/c/tmp/stufe_flansch.py && python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/stufe_flansch.stl
 
 
