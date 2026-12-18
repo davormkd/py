@@ -1,3 +1,49 @@
+python3 - << 'EOF'
+p = "/mnt/c/tmp/build_stufe_flansch_merged.py"
+src = open(p, "r", encoding="utf-8").read()
+
+old_imp = """from cad_lib import (
+    _ensure_ccw,
+    _quad_tris,
+    circle_loop,
+    rect_loop,
+    triangulate_polygon_2d,
+    write_stl_binary,
+)"""
+
+new_imp = """from cad_lib import (
+    circle_loop,
+    rect_loop,
+    triangulate_polygon_2d,
+    write_stl_binary,
+)
+
+
+def _area_2d(poly):
+    return 0.5 * sum(
+        poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1]
+        for i in range(len(poly))
+    )
+
+
+def _ensure_ccw(poly, ccw=True):
+    pts = [tuple(map(float, pt)) for pt in poly]
+    if len(pts) >= 3 and pts[0] == pts[-1]:
+        pts.pop()
+    area = _area_2d(pts)
+    if (ccw and area < 0.0) or ((not ccw) and area > 0.0):
+        pts.reverse()
+    return pts
+
+
+def _quad_tris(p0, p1, p2, p3):
+    return [(p0, p1, p2), (p0, p2, p3)]"""
+
+assert old_imp in src, "Import-Block nicht gefunden"
+open(p, "w", encoding="utf-8").write(src.replace(old_imp, new_imp, 1))
+EOF
+python3 /mnt/c/tmp/build_stufe_flansch_merged.py && \
+python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/stufe_flansch_merged.stl
 
 
 
