@@ -1,3 +1,91 @@
+Arbeitsverzeichnis: /mnt/c/cad_pipeline
+Abhaengigkeiten: Nur Python-Standardbibliothek + numpy (keine trimesh/cadquery/externen CAD-Pakete).
+Zielformat: Binaere STL (80-Byte-Header, uint32 Count, 50 Bytes/Dreieck) unter /mnt/c/cad_pipeline/out/.
+
+Regeln:
+1. Nutze ausschliesslich die oeffentliche API aus /mnt/c/cad_pipeline/cad_lib.py (keine eigenen add_cylinder-Hacks oder _-Imports).
+2. Baue mehrstufige Teile als verschmolzene Einzel-Shell ohne koplanare Innenflaechen.
+3. Fuehre nach jedem Export zwingend aus:
+   python3 /mnt/c/cad_pipeline/verify_stl.py <ausgabe.stl>
+4. Exit-Code != 0 gilt als FAIL: Gib nur den kurzen Gate-Output und gezielte Patches aus, bis OPEN_EDGES=0, NON_MANIFOLD_EDGES=0 und MISMATCH_DIRS=0 erreicht sind.
+
+
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+BASE_DIR = Path("/mnt/c/cad_pipeline")
+sys.path.insert(0, str(BASE_DIR))
+
+from scripts.build_stufe_flansch_merged import build_from_spec  # bei Bedarf per Spec-Typ dispatchen
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        print("Usage: python3 run_spec.py <path/to/spec.json>", file=sys.stderr)
+        return 2
+
+    spec_path = Path(sys.argv[1])
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    out_path = Path(spec["output"])
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    build_from_spec(spec, str(out_path))
+
+    cmd = ["python3", str(BASE_DIR / "verify_stl.py"), str(out_path)]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.stdout:
+        print(proc.stdout.strip())
+    if proc.returncode != 0:
+        if proc.stderr:
+            print(proc.stderr.strip(), file=sys.stderr)
+        return proc.returncode
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+
+{
+  "name": "stufe_flansch_merged",
+  "output": "/mnt/c/cad_pipeline/out/stufe_flansch_merged.stl",
+  "base": { "x": 120.0, "y": 80.0, "z0": 0.0, "z1": 20.0 },
+  "step": { "x0": 20.0, "y0": 15.0, "x1": 100.0, "y1": 65.0, "z1": 45.0 },
+  "holes": [
+    { "cx": 40.0, "cy": 40.0, "d": 16.0, "segments": 24 },
+    { "cx": 85.0, "cy": 40.0, "d": 16.0, "segments": 24 }
+  ]
+}
+
+
+
+mkdir -p /mnt/c/cad_pipeline/{specs,scripts,prompts,out}
+
+# Falls die vorhandenen Dateien schon in /mnt/c/tmp liegen:
+cp -n /mnt/c/tmp/verify_stl.py /mnt/c/cad_pipeline/verify_stl.py
+cp -n /mnt/c/tmp/build_stufe_flansch_merged.py /mnt/c/cad_pipeline/scripts/build_stufe_flansch_merged.py
+cp -n /mnt/c/tmp/stufe_flansch_merged.stl /mnt/c/cad_pipeline/out/stufe_flansch_merged.stl
+
+
+
+/mnt/c/cad_pipeline/
+├── cad_lib.py              # Eingefrorene öffentliche API (keine _-Imports in Skripten)
+├── verify_stl.py           # Mandatory Gate (Exit 0 nur bei PASS)
+├── run_spec.py             # CLI-Runner: JSON-Spec -> STL -> verify_stl.py
+├── specs/
+│   └── stufe_flansch.json  # Parametrische Bauteil-Definition
+├── scripts/
+│   └── build_stufe_flansch_merged.py
+├── prompts/
+│   └── agent_cad_task.md   # Standard-Prompt mit Gate-Regel
+└── out/                    # Fertige STLs für Magics 9.54 & Pictures by PC 3.8
+
+
+
 python3 - << 'EOF'
 p = "/mnt/c/tmp/build_stufe_flansch_merged.py"
 src = open(p, "r", encoding="utf-8").read()
