@@ -1,3 +1,94 @@
+
+
+
+cat << 'EOF' > /mnt/c/tmp/build_stufe_flansch_merged.py
+import sys
+sys.path.insert(0, "/mnt/c/tmp")
+
+from cad_lib import (
+    _ensure_ccw,
+    _quad_tris,
+    circle_loop,
+    rect_loop,
+    triangulate_polygon_2d,
+    write_stl_binary,
+)
+
+
+def wall_quads(loop_a, loop_b, z0, z1, inward=False):
+    assert len(loop_a) == len(loop_b)
+    n = len(loop_a)
+    tris = []
+    for i in range(n):
+        x0, y0 = loop_a[i]
+        x1, y1 = loop_a[(i + 1) % n]
+        p0 = (x0, y0, z0)
+        p1 = (x1, y1, z0)
+        p2 = (x1, y1, z1)
+        p3 = (x0, y0, z1)
+        if inward:
+            tris.extend(_quad_tris(p0, p3, p2, p1))
+        else:
+            tris.extend(_quad_tris(p0, p1, p2, p3))
+    return tris
+
+
+def main():
+    seg = 24
+    h1_ccw = circle_loop(40.0, 40.0, 8.0, segments=seg, cw=False)
+    h2_ccw = circle_loop(85.0, 40.0, 8.0, segments=seg, cw=False)
+    h1_cw = list(reversed(h1_ccw))
+    h2_cw = list(reversed(h2_ccw))
+
+    base_out = rect_loop(0.0, 0.0, 120.0, 80.0, ccw=True)
+    step_out = rect_loop(20.0, 15.0, 100.0, 65.0, ccw=True)
+
+    tris = []
+
+    # 1. Boden bei z=0 (Normale -Z, mit beiden Bohrungen)
+    bot_tris_2d = triangulate_polygon_2d(base_out, holes=[h1_cw, h2_cw])
+    for a, b, c in bot_tris_2d:
+        tris.append(((a[0], a[1], 0.0), (c[0], c[1], 0.0), (b[0], b[1], 0.0)))
+
+    # 2. Deckel bei z=45 (Normale +Z, mit beiden Bohrungen)
+    top_tris_2d = triangulate_polygon_2d(step_out, holes=[h1_cw, h2_cw])
+    for a, b, c in top_tris_2d:
+        tris.append(((a[0], a[1], 45.0), (b[0], b[1], 45.0), (c[0], c[1], 45.0)))
+
+    # 3. Schulter bei z=20 (Normale +Z: Grundplatte minus Aufsatz, ohne Bohrungen)
+    #    Sauber ueber zwei Haelften/Streifen zerlegt, damit _bridge_holes keine Rechteck-Insel schneidet:
+    shoulder_rects = [
+        (0.0, 0.0, 120.0, 15.0),    # vorn
+        (0.0, 65.0, 120.0, 80.0),   # hinten
+        (0.0, 15.0, 20.0, 65.0),    # links
+        (100.0, 15.0, 120.0, 65.0), # rechts
+    ]
+    for x0, y0, x1, y1 in shoulder_rects:
+        r = rect_loop(x0, y0, x1, y1, ccw=True)
+        for a, b, c in triangulate_polygon_2d(r):
+            tris.append(((a[0], a[1], 20.0), (b[0], b[1], 20.0), (c[0], c[1], 20.0)))
+
+    # 4. Aussenwaende: Basis (z=0..20) und Aufsatz (z=20..45)
+    tris.extend(wall_quads(base_out, base_out, 0.0, 20.0, inward=False))
+    tris.extend(wall_quads(step_out, step_out, 20.0, 45.0, inward=False))
+
+    # 5. Durchgaengige Bohrungswaende (z=0..45, Normale nach innen)
+    tris.extend(wall_quads(h1_ccw, h1_ccw, 0.0, 45.0, inward=True))
+    tris.extend(wall_quads(h2_ccw, h2_ccw, 0.0, 45.0, inward=True))
+
+    out_path = "/mnt/c/tmp/stufe_flansch_merged.stl"
+    write_stl_binary(out_path, tris, "stufe_flansch_merged 120x80x45")
+    print(f"WROTE {len(tris)} triangles -> {out_path}")
+
+
+if __name__ == "__main__":
+    main()
+EOF
+python3 /mnt/c/tmp/build_stufe_flansch_merged.py && \
+python3 /mnt/c/tmp/verify_stl.py /mnt/c/tmp/stufe_flansch_merged.stl
+
+
+
 Ueberarbeite /mnt/c/tmp/stufe_flansch.py komplett auf Basis von /mnt/c/tmp/cad_lib.py:
 - Ziel: /mnt/c/tmp/stufe_flansch.stl als binaere STL (80-Byte-Header, uint32 Count, 50 Bytes/Dreieck).
 - Geometrie:
