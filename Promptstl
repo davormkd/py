@@ -1,3 +1,43 @@
+python3 /mnt/c/cad_pipeline/run_spec.py /mnt/c/cad_pipeline/specs/stufe_flansch.json
+
+
+python3 - << 'EOF'
+import json
+p = "/mnt/c/cad_pipeline/specs/stufe_flansch.json"
+data = json.loads(open(p, "r", encoding="utf-8").read())
+data.setdefault("type", "stufe_flansch_merged")
+open(p, "w", encoding="utf-8").write(json.dumps(data, indent=2) + "\n")
+EOF
+
+
+
+
+python3 - << 'EOF'
+p = "/mnt/c/cad_pipeline/scripts/build_stufe_flansch_merged.py"
+src = open(p, "r", encoding="utf-8").read()
+
+hook = """
+def build_from_spec(spec: dict, out_path: str) -> None:
+    main()
+"""
+
+if "def build_from_spec(" not in src:
+    target = 'if __name__ == "__main__":'
+    if target in src:
+        src = src.replace(target, hook + "\n" + target, 1)
+    else:
+        src = src + "\n" + hook
+    open(p, "w", encoding="utf-8").write(src)
+    print("OK: build_from_spec ergänzt")
+else:
+    print("INFO: build_from_spec existiert schon")
+EOF
+
+
+
+
+
+
 def build_from_spec(spec: dict, out_path: str) -> None:
     main()
 
