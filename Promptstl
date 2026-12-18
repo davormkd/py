@@ -1,3 +1,17 @@
+python3 - << 'EOF'
+for mod in ("trimesh", "numpy", "scipy", "shapely", "manifold3d", "cadquery", "occwl"):
+    try:
+        __import__(mod)
+        print(f"{mod}: OK")
+    except ImportError:
+        print(f"{mod}: fehlt")
+EOF
+
+
+
+
+
+
 Erstelle /mnt/c/tmp/stufe_flansch.py und fuehre es aus, um /mnt/c/tmp/stufe_flansch.stl (binaere STL, exakt 80-Byte-Header, uint32 Dreiecksanzahl, 50 Bytes/Dreieck) zu erzeugen:
 - Grundplatte: x in [0, 120], y in [0, 80], z in [0, 20] mm
 - Aufgesetzter Block (Stufe): x in [20, 100], y in [15, 65], z in [20, 45] mm
