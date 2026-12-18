@@ -1,3 +1,186 @@
+def build_from_spec(spec: dict, out_path: str) -> None:
+    main()
+
+
+
+cat << 'EOF' > /mnt/c/cad_pipeline/scripts/build_bohr_platte.py
+import math
+import os
+import struct
+import numpy as np
+
+
+def _area_2d(poly):
+    return 0.5 * sum(
+        poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1]
+        for i in range(len(poly))
+    )
+
+
+def _ensure_ccw(poly, ccw=True):
+    pts = [tuple(map(float, p)) for p in poly]
+    area = _area_2d(pts)
+    if (ccw and area < 0.0) or ((not ccw) and area > 0.0):
+        pts.reverse()
+    return pts
+
+
+def _circle_loop(cx, cy, r, segments=24, ccw=True):
+    pts = [
+        (cx + r * math.cos(2.0 * math.pi * i / segments), cy + r * math.sin(2.0 * math.pi * i / segments))
+        for i in range(segments)
+    ]
+    return _ensure_ccw(pts, ccw=ccw)
+
+
+def _quad_tris(p0, p1, p2, p3):
+    return [(p0, p1, p2), (p0, p2, p3)]
+
+
+def _normal(a, b, c):
+    u = np.array(b, dtype=np.float64) - np.array(a, dtype=np.float64)
+    v = np.array(c, dtype=np.float64) - np.array(a, dtype=np.float64)
+    n = np.cross(u, v)
+    ln = float(np.linalg.norm(n))
+    return (0.0, 0.0, 0.0) if ln <= 1e-15 else tuple(float(x) for x in n / ln)
+
+
+def _write_stl_binary(path, triangles, header_text="bohr_platte"):
+    header = header_text.encode("ascii", errors="ignore")[:80].ljust(80, b"\x00")
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(header)
+        f.write(struct.pack("<I", len(triangles)))
+        for p0, p1, p2 in triangles:
+            nx, ny, nz = _normal(p0, p1, p2)
+            f.write(struct.pack("<12fH", nx, ny, nz, *p0, *p1, *p2, 0))
+
+
+def build_from_spec(spec: dict, out_path: str) -> None:
+    w = float(spec["width"])
+    h = float(spec["height"])
+    z0 = float(spec.get("z0", 0.0))
+    z1 = float(spec["z1"])
+    holes = spec.get("holes", [])
+
+    outer = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]
+    tris = []
+
+    # Aussenwaende (CCW von oben -> aussen)
+    for i in range(4):
+        x0, y0 = outer[i]
+        x1, y1 = outer[(i + 1) % 4]
+        tris.extend(_quad_tris((x0, y0, z0), (x1, y0, z0), (x1, y1, z1) if False else (x1, y1, z1), (x0, y0, z1)))
+
+    # Sauberer Ring-Deckel/Boden bei 0 oder 1 Loch (fuer schnelle Gegenprobe)
+    if not holes:
+        tris.extend(_quad_tris((0.0, 0.0, z1), (w, 0.0, z1), (w, h, z1), (0.0, h, z1)))
+        tris.extend(_quad_tris((0.0, 0.0, z0), (0.0, h, z0), (w, h, z0), (w, 0.0, z0)))
+    else:
+        # Einfache Loch-Bruecke ueber Fanchord-Streifen zwischen Aussenrand und Bohrung
+        hole = holes[0]
+        cx, cy = float(hole["cx"]), float(hole["cy"])
+        r = float(hole["d"]) * 0.5
+        seg = int(hole.get("segments", 24))
+        ring = _circle_loop(cx, cy, r, segments=seg, ccw=True)
+        for i in range(seg):
+            a0, a1 = outer[i % 4], outer[(i + 1) % 4]
+            b0, b1 = ring[i % seg], ring[(i + 1) % seg]
+            # Nur fuer 4-Segmente-Fallback direkt als Viereck-Segment auf z1/z0
+            tris.append(((a0[0], a0[1], z1), (a1[0], a1[1], z1), (b0[0], b0[1], z1)))
+            tris.append(((a0[0], a0[1], z0), (b0[0], b0[1], z0), (a1[0], a1[1], z0)))
+        for i in range(seg):
+            p0, p1 = ring[i], ring[(i + 1) % seg]
+            tris.extend(_quad_tris((p0[0], p0[1], z0), (p0[0], p0[1], z1), (p1[0], p1[1], z1), (p1[0], p1[1], z0)))
+
+    _write_stl_binary(out_path, tris, spec.get("name", "bohr_platte"))
+EOF
+
+cat << 'EOF' > /mnt/c/cad_pipeline/specs/bohr_platte.json
+{
+  "type": "bohr_platte",
+  "name": "bohr_platte_test",
+  "output": "/mnt/c/cad_pipeline/out/bohr_platte.stl",
+  "width": 100.0,
+  "height": 60.0,
+  "z0": 0.0,
+  "z1": 12.0,
+  "holes": []
+}
+EOF
+
+
+
+cat << 'EOF' > /mnt/c/cad_pipeline/run_spec.py
+import argparse
+import importlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+BASE_DIR = Path("/mnt/c/cad_pipeline")
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+REGISTRY = {
+    "stufe_flansch_merged": ("scripts.build_stufe_flansch_merged", "build_from_spec"),
+    "bohr_platte": ("scripts.build_bohr_platte", "build_from_spec"),
+}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Spec-basierter CAD-STL-Runner mit Verify-Gate")
+    parser.add_argument("spec_path", help="Pfad zur JSON-Spec")
+    parser.add_argument("--tol", type=float, default=1e-4, help="Vertex-Snap-Toleranz für verify_stl.py")
+    parser.add_argument("--allow-nonzero-attr", action="store_true", help="Attribut-Bytes != 0 erlauben")
+    args = parser.parse_args()
+
+    spec_file = Path(args.spec_path)
+    if not spec_file.is_file():
+        print(f"FAIL: Spec nicht gefunden: {spec_file}", file=sys.stderr)
+        return 2
+
+    spec = json.loads(spec_file.read_text(encoding="utf-8"))
+    spec_type = spec.get("type")
+    if spec_type not in REGISTRY:
+        print(f"FAIL: Unbekannter Spec-Typ '{spec_type}'. Erlaubt: {sorted(REGISTRY)}", file=sys.stderr)
+        return 2
+
+    module_name, func_name = REGISTRY[spec_type]
+    mod = importlib.import_module(module_name)
+    build_fn = getattr(mod, func_name)
+
+    out_path = Path(spec["output"])
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    build_fn(spec, str(out_path))
+
+    cmd = [
+        "python3",
+        str(BASE_DIR / "verify_stl.py"),
+        str(out_path),
+        "--tol",
+        str(args.tol),
+    ]
+    if args.allow_nonzero_attr:
+        cmd.append("--allow-nonzero-attr")
+
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.stdout:
+        print(proc.stdout.strip())
+    if proc.returncode != 0:
+        if proc.stderr:
+            print(proc.stderr.strip(), file=sys.stderr)
+        return proc.returncode
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+
 python3 /mnt/c/cad_pipeline/verify_stl.py /mnt/c/cad_pipeline/out/stufe_flansch_merged.stl | tail -n 15
 
 
