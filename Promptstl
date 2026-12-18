@@ -1,3 +1,25 @@
+Inhaltlich ist die Mail super, aber an ein paar Stellen solltest du sie vor dem Abschicken noch glattziehen – vor allem bei Fakten/Stand, Typo-Check und Kontext für den Empfänger (Christian).
+Was du korrigieren / schärfen solltest
+ * „2 Quader separat gebaut … am Ende dann beide stl zusammengefügt“: Im Entwurf steht das so, aber aus dem bisherigen Ablauf war der Stufen-Flansch genau genommen eine verschmolzene Einzel-Shell (ohne doppelte Kontaktfläche im Mesh), nicht zwei nachträglich verklebte STLs – lieber sauber als „mehrstufiger Stufen-Flansch mit Bohrungen als geschlossene Einzel-Shell“ formulieren.
+ * „komplett ohne fehlerhafte Stellen“: Passend zum tatsächlichen Gate-Stand eher „ohne offene/nicht-manifold Kanten im Verify-Check“ (und kurz erwähnen, dass der Magics-/Pictures-Sichtcheck ansteht).
+ * „Qwen 3.8“: Im Text steht „Qwen 3.8“ – das klingt nach einem Tippfehler/Verwechsler (vermutlich Qwen-Modellvariante/Version aus eurem Setup; lieber neutral „die lokalen Qwen-Modelle“ schreiben).
+ * Rechtschreibung & Lesefluss: „Bedenghis“ → „Bedenken“, „Zweg“ → „Zweck“, „schiffen“ → „schaffen“, „Verifikationen und Wilimierungen“ → „Verifikationen und Visualisierungen“, „fehlendes Ports“ → „fehlende Ports“, plus fehlende Satzzeichen/Großschreibung.
+ * Konkreter Betreff: Der Entwurf hat noch keinen Betreff (steht auf „Verfasstes Wurf“/leer) – ein klarer Betreff mit Datum/Pfad hilft beim Wiederfinden.
+Überarbeiteter Entwurf (kurz, sachlich, kollegial)
+To: Christian Schürmann
+Subject: Update 3D-Formen / KI-Pipeline (Stand 18.12.2026)
+Hi,
+heute gab es den nächsten Wurf unter:
+T:\KI-AUSTAUSCH\ProjektMGM\Erstellung3DFormen\18122026
+Das Ergebnis ist nun ein mehrstufiger Stufen-Flansch mit Bohrungen als verschmolzene Einzel-Shell, der im Topologie-Check sauber durchgeht (keine offenen oder nicht-manifold Kanten). Für den Zweck finde ich es sinnvoll, wenn das auch die Richtung ist – mit dem begrenzten Speicher auf der KI-Kiste sollten wir die kleineren Qwen-Modelle gezielt auf Teilaufgaben verteilen, statt alles über ein Modell zu ziehen (und Claude kommt bei so etwas auch schnell an Grenzen).
+Außerdem gab es Fortschritte bei der Automatisierung: Projektordner, ein gemeinsamer Gate-Runner und allgemeine Regeln/Skills sind angelegt, damit neue Teile nicht jedes Mal bei null starten.
+Die nächsten Schritte wären:
+ * Plan ausarbeiten für: Zeichnung rein -> Modellauswahl je Teilaufgabe -> Verifikation und Visualisierung bis zur fertigen STL für Pictures by PC bzw. Magics (falls das so mit eurem Zielbild deckungsgleich ist).
+Gib gern Bescheid, wenn du mehr Infos brauchst; aktuell läuft wegen der fehlenden Ports alles im Keller direkt auf der KI-Kiste.
+
+
+
+źzzzzzzz
 cat << 'EOF' > /mnt/c/cad_pipeline/MILESTONE.md
 # Milestone: CAD Pipeline v1 (Plan & Baseline)
 - Baseline STL: out/stufe_flansch_merged.stl (manifold, Magics 9.54 & Pictures by PC 3.8 OK)
